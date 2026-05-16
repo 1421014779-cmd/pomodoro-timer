@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>番茄时钟</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 30px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            min-width: 380px;
+        }
+
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            color: #5a67d8;
+        }
+
+        .mode-badge {
+            display: inline-block;
+            padding: 6px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 25px;
+            transition: all 0.3s;
+        }
+
+        .mode-badge.work {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .mode-badge.break {
+            background: #d1fae5;
+            color: #059669;
+        }
+
+        .timer-wrapper {
+            position: relative;
+            width: 220px;
+            height: 220px;
+            margin: 0 auto 30px;
+        }
+
+        .timer-svg {
+            transform: rotate(-90deg);
+        }
+
+        .timer-bg {
+            fill: none;
+            stroke: #e5e7eb;
+            stroke-width: 8;
+        }
+
+        .timer-progress {
+            fill: none;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s linear;
+        }
+
+        .timer-progress.work {
+            stroke: #dc2626;
+        }
+
+        .timer-progress.break {
+            stroke: #059669;
+        }
+
+        .timer-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: #1f2937;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        button {
+            border: none;
+            border-radius: 12px;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: white;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary {
+            background: #5a67d8;
+        }
+
+        .btn-primary:hover {
+            background: #4c51bf;
+        }
+
+        .btn-secondary {
+            background: #9ca3af;
+        }
+
+        .btn-secondary:hover {
+            background: #6b7280;
+        }
+
+        .btn-switch {
+            background: #10b981;
+        }
+
+        .btn-switch:hover {
+            background: #059669;
+        }
+
+        .stats {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #e5e7eb;
+            font-size: 14px;
+            color: #6b7280;
+        }
+
+        .stats strong {
+            color: #5a67d8;
+            font-size: 20px;
+        }
+
+        .task-input {
+            width: 100%;
+            padding: 10px 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 15px;
+            margin-bottom: 20px;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .task-input:focus {
+            border-color: #5a67d8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>番茄时钟</h1>
+        <div class="mode-badge work" id="modeBadge">工作时间</div>
+
+        <div class="timer-wrapper">
+            <svg class="timer-svg" width="220" height="220">
+                <circle class="timer-bg" cx="110" cy="110" r="100"></circle>
+                <circle class="timer-progress work" id="progressCircle" cx="110" cy="110" r="100"
+                    stroke-dasharray="628.32"
+                    stroke-dashoffset="0"></circle>
+            </svg>
+            <div class="timer-text" id="timerText">25:00</div>
+        </div>
+
+        <input type="text" class="task-input" id="taskInput" placeholder="输入当前任务...">
+
+        <div class="controls">
+            <button class="btn-primary" id="toggleBtn">开始</button>
+            <button class="btn-secondary" id="resetBtn">重置</button>
+            <button class="btn-switch" id="switchBtn">切换模式</button>
+        </div>
+
+        <div class="stats">
+            今日完成: <strong id="pomodoroCount">0</strong> 个番茄
+        </div>
+    </div>
+
+    <script>
+        const WORK_TIME = 25 * 60;
+        const BREAK_TIME = 5 * 60;
+        const CIRCUMFERENCE = 2 * Math.PI * 100;
+
+        const MODE_CONFIG = {
+            work: { label: '工作时间', badgeClass: 'work', progressClass: 'work' },
+            break: { label: '休息时间', badgeClass: 'break', progressClass: 'break' },
+        };
+
+        const els = {
+            timerText: document.getElementById('timerText'),
+            progressCircle: document.getElementById('progressCircle'),
+            modeBadge: document.getElementById('modeBadge'),
+            toggleBtn: document.getElementById('toggleBtn'),
+            taskInput: document.getElementById('taskInput'),
+            pomodoroCount: document.getElementById('pomodoroCount'),
+        };
+
+        let currentTime = WORK_TIME;
+        let isRunning = false;
+        let isWorkMode = true;
+        let intervalId = null;
+        let audioCtx = null;
+        let soundTimeouts = [];
+        let endTime = 0;
+        let pomodoroCount = parseInt(localStorage.getItem('pomodoroCount'), 10) || 0;
+
+        const today = new Date().toDateString();
+        if (localStorage.getItem('pomodoroDate') !== today) {
+            pomodoroCount = 0;
+            localStorage.setItem('pomodoroDate', today);
+            localStorage.setItem('pomodoroCount', '0');
+        }
+        els.pomodoroCount.textContent = pomodoroCount;
+
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = seconds % 60;
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function getTotalTime() {
+            return isWorkMode ? WORK_TIME : BREAK_TIME;
+        }
+
+        function updateDisplay() {
+            els.timerText.textContent = formatTime(currentTime);
+            const total = getTotalTime();
+            const offset = CIRCUMFERENCE - (currentTime / total) * CIRCUMFERENCE;
+            els.progressCircle.style.strokeDashoffset = offset;
+        }
+
+        function toggleTimer() {
+            if (isRunning) {
+                pauseTimer();
+            } else {
+                startTimer();
+            }
+        }
+
+        function startTimer() {
+            isRunning = true;
+            els.toggleBtn.textContent = '暂停';
+            endTime = Date.now() + currentTime * 1000;
+
+            intervalId = setInterval(() => {
+                const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+                if (remaining !== currentTime) {
+                    currentTime = remaining;
+                    updateDisplay();
+                }
+                if (currentTime <= 0) {
+                    completeTimer();
+                }
+            }, 250);
+        }
+
+        function pauseTimer() {
+            if (!isRunning) return;
+            isRunning = false;
+            els.toggleBtn.textContent = '开始';
+            clearInterval(intervalId);
+            intervalId = null;
+            clearSoundTimeouts();
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            currentTime = getTotalTime();
+            updateDisplay();
+        }
+
+        function switchMode() {
+            pauseTimer();
+            isWorkMode = !isWorkMode;
+            currentTime = getTotalTime();
+
+            const cfg = MODE_CONFIG[isWorkMode ? 'work' : 'break'];
+            els.modeBadge.textContent = cfg.label;
+            els.modeBadge.className = `mode-badge ${cfg.badgeClass}`;
+            els.progressCircle.classList.remove('work', 'break');
+            els.progressCircle.classList.add(cfg.progressClass);
+
+            updateDisplay();
+        }
+
+        function completeTimer() {
+            pauseTimer();
+
+            const task = els.taskInput.value || (isWorkMode ? '工作' : '休息');
+            const cfg = MODE_CONFIG[isWorkMode ? 'work' : 'break'];
+
+            playSound();
+
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('番茄时钟', {
+                    body: isWorkMode ? `「${task}」完成！休息一下吧。` : '休息结束！准备开始工作！',
+                });
+            }
+
+            if (isWorkMode) {
+                pomodoroCount++;
+                localStorage.setItem('pomodoroCount', String(pomodoroCount));
+                els.pomodoroCount.textContent = pomodoroCount;
+                alert(`工作时间结束！\n任务「${task}」已完成！\n休息一下吧~`);
+            } else {
+                alert('休息时间结束！准备好继续工作了吗？');
+            }
+
+            switchMode();
+        }
+
+        function clearSoundTimeouts() {
+            soundTimeouts.forEach(id => clearTimeout(id));
+            soundTimeouts = [];
+        }
+
+        function playTone(freq, duration, delayMs) {
+            const id = setTimeout(() => {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.frequency.value = freq;
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.start(audioCtx.currentTime);
+                osc.stop(audioCtx.currentTime + duration);
+            }, delayMs);
+            soundTimeouts.push(id);
+        }
+
+        function playSound() {
+            clearSoundTimeouts();
+            try {
+                playTone(800, 0.5, 0);
+                playTone(800, 0.5, 600);
+                playTone(1000, 0.8, 1200);
+            } catch (e) {
+                console.log('无法播放声音:', e);
+            }
+        }
+
+        els.toggleBtn.addEventListener('click', toggleTimer);
+        document.getElementById('resetBtn').addEventListener('click', resetTimer);
+        document.getElementById('switchBtn').addEventListener('click', switchMode);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                toggleTimer();
+            } else if (e.code === 'KeyR') {
+                resetTimer();
+            } else if (e.code === 'KeyS') {
+                switchMode();
+            }
+        });
+
+        updateDisplay();
+    </script>
+</body>
+</html>
